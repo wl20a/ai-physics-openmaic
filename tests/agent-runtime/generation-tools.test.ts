@@ -18,6 +18,8 @@ import {
 import * as proxy from '@/lib/server/proxy-fetch';
 import type { Scene } from '@/lib/types/stage';
 
+vi.mock('server-only', () => ({}));
+
 function slide(id: string, order: number, title = id): Scene {
   return {
     id,
@@ -106,6 +108,66 @@ function deps(store: CourseStore, extra: Record<string, unknown> = {}) {
 }
 
 describe('generation and deck tools', () => {
+  it.runIf(process.env.OPENMAIC_TEST_PHYSICS === '1')(
+    'writes a verified incline through the native course tool without a generation-model call',
+    async () => {
+      vi.stubEnv('OPENMAIC_PHYSICS_PILOT', '1');
+      try {
+        const current = state(document([]));
+        const aiCall = vi.fn();
+        const generateActions = vi.fn();
+        const options = {
+          ...deps(current.store, { aiCall, generateActions }),
+          locale: () => 'zh-CN' as const,
+        };
+        const tool = find(buildDslCourseToolset(options), 'generate_scene');
+        const params = {
+          stageId: 'stage-test',
+          order: 1,
+          title: '斜面摩擦实验',
+          type: 'interactive',
+          brief: '比较坡度和动摩擦系数对运动的影响。',
+          physicsIncline: {
+            angle_deg: 30,
+            friction: 0.2,
+            mass_kg: 2,
+            initial_speed: 1,
+            distance_m: 2,
+            gravity: 10,
+          },
+        };
+        const first = await tool.execute('incline', params as never);
+        expect(first.details).toMatchObject({
+          inclineEvidence: { verification: { passed: true }, result: { status: 'reached' } },
+        });
+        expect(current.get()?.scenes).toMatchObject([
+          {
+            type: 'interactive',
+            content: {
+              widgetType: 'simulation',
+              html: expect.stringContaining('incline-evidence'),
+            },
+            actions: [],
+          },
+        ]);
+
+        const invalid = await tool.execute('invalid', {
+          ...params,
+          physicsIncline: { ...params.physicsIncline, initial_speed: 0 },
+        } as never);
+        expect(invalid.details).toMatchObject({ error: 'incline-verification-failed' });
+
+        const rerun = await tool.execute('rerun', params as never);
+        expect(rerun.details).toMatchObject({ sceneId: current.get()?.scenes[0]?.id });
+        expect(current.get()?.scenes).toHaveLength(1);
+        expect(aiCall).not.toHaveBeenCalled();
+        expect(generateActions).not.toHaveBeenCalled();
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    },
+  );
+
   it('checks the candidate interactive page and feeds bounded errors back to the author', async () => {
     const current = state(document([]));
     const html = '<!doctype html><html><body><script>missing()</script></body></html>';
