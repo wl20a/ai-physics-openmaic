@@ -15,6 +15,7 @@ import {
 } from '@openmaic/generation';
 
 import { putSceneBringingCurrent } from './document-writes';
+import { createVerifiedIncline, physicsPilotEnabled } from './physics-incline';
 
 import type { AppDocumentOutline } from '@/lib/document-store/persistence-types';
 import type { SceneOutline } from '@/lib/types/generation';
@@ -44,7 +45,28 @@ const log = createLogger('AgentGenerationTools');
 export const SLIDE_DESIGN_DESCRIPTION =
   'Slide pages only: the designer brief for how this page looks, written the way a designer hands a layout to a production artist. Say (1) what the page must make obvious at a glance; (2) the visual style: background, palette with its roles (title, accent, panels), tone and density; (3) the layout: the regions with rough proportions (for example a title band across the top 15%, then a 60/40 split) and which piece of content sits in each region and in what form (table, numbered steps, cards, diagram, chart, formula, image). Refer to the content by role ("the comparison table", "the three steps"); do not restate it: the words on the page come from brief and materialFacts, and this text is never written onto the page. Write it for every slide you generate; leave it out only to let the generator design the page freely.';
 
+const InclineParams = Type.Object(
+  {
+    angle_deg: Type.Number({ minimum: 0, maximum: 75, description: 'Slope angle in degrees' }),
+    friction: Type.Number({
+      minimum: 0,
+      maximum: 1.5,
+      description: 'Kinetic friction coefficient',
+    }),
+    mass_kg: Type.Number({ minimum: 0.1, maximum: 100, description: 'Mass in kg' }),
+    initial_speed: Type.Number({
+      minimum: 0.1,
+      maximum: 20,
+      description: 'Initial downhill speed in m/s; the object is already sliding',
+    }),
+    distance_m: Type.Number({ minimum: 0.1, maximum: 30, description: 'Target displacement in m' }),
+    gravity: Type.Number({ minimum: 1, maximum: 20, description: 'Gravity in m/s²' }),
+  },
+  { additionalProperties: false },
+);
+
 const SceneParams = Type.Object({
+  physicsIncline: Type.Optional(InclineParams),
   stageId: Type.String({ description: COURSE_STAGE_ID_DESCRIPTION }),
   order: Type.Integer({ minimum: 1 }),
   title: Type.String({ minLength: 1 }),
@@ -291,13 +313,22 @@ export function buildGenerationTools(deps: GenerationToolDeps): AgentTool<never,
   });
   const aiCallFor = (stage: Parameters<typeof routed>[0]) => deps.aiCall ?? routed(stage);
   const actionGenerator = deps.generateActions ?? generateSceneActions;
+  const physicsPilot = physicsPilotEnabled();
+  const { physicsIncline: _physicsPilotProperty, ...ordinarySceneProperties } =
+    SceneParams.properties;
+  const exposedSceneParams = physicsPilot
+    ? SceneParams
+    : (Type.Object(ordinarySceneProperties) as typeof SceneParams);
 
   const generateScene: AgentTool<typeof SceneParams> = {
     name: 'generate_scene',
     label: 'Generate page',
     description:
-      'Generate and durably persist one page from an explicit title, type, and brief. Reusing an order replaces that page. Content and look are separate inputs: brief and materialFacts say what the page teaches; for a slide, design says how it looks (style and layout) and is rejected for other page types. Interactive pages accept widgetType (simulation/diagram/code/game/visualization3d) plus a matching widgetOutline object; both are rejected for other page types. To put a source figure, table image or generated image on the page, pass it in `media`: one { src, description, width, height } per image, where src is the id returned by use_material_media or generate_image. The content model places them; a page generated without `media` has no images.',
-    parameters: SceneParams,
+      'Generate and durably persist one page from an explicit title, type, and brief. Reusing an order replaces that page. Content and look are separate inputs: brief and materialFacts say what the page teaches; for a slide, design says how it looks (style and layout) and is rejected for other page types. Interactive pages accept widgetType (simulation/diagram/code/game/visualization3d) plus a matching widgetOutline object; both are rejected for other page types. To put a source figure, table image or generated image on the page, pass it in `media`: one { src, description, width, height } per image, where src is the id returned by use_material_media or generate_image. The content model places them; a page generated without `media` has no images.' +
+      (physicsPilot
+        ? ' For a verified high-school incline experiment, use type interactive and physicsIncline, without widgetType, widgetOutline, media or instruction. Use explicitly supplied or teacher-confirmed conditions; ask the teacher if any condition is missing. This model requires the object to be already sliding downhill.'
+        : ''),
+    parameters: exposedSceneParams,
     async execute(_callId, params, signal) {
       if (!Number.isInteger(params.order) || params.order < 1) {
         return result(
@@ -311,6 +342,32 @@ export function buildGenerationTools(deps: GenerationToolDeps): AgentTool<never,
       const doc = await deps.store.loadDocument(params.stageId);
       if (!doc) return result('No course document yet. Call create_stage first.', {}, true);
       const existing = doc.scenes.find((scene) => scene.order === params.order);
+      const previouslyVerified =
+        existing?.content.type === 'interactive' &&
+        existing.content.html?.includes('id="incline-evidence"');
+      if (previouslyVerified && !params.physicsIncline) {
+        return result(
+          'This page contains a verified incline. Regenerate it using confirmed physicsIncline parameters.',
+          { error: 'verified-incline-parameters-required' },
+          true,
+        );
+      }
+      if (
+        params.physicsIncline &&
+        (!physicsPilot ||
+          params.type !== 'interactive' ||
+          params.widgetType !== undefined ||
+          params.widgetOutline !== undefined ||
+          params.instruction !== undefined ||
+          (params.media?.length ?? 0) > 0 ||
+          (existing && !previouslyVerified))
+      ) {
+        return result(
+          'Use confirmed incline parameters on a new interactive page or when updating the verified incline page.',
+          { error: 'invalid-verified-incline-target' },
+          true,
+        );
+      }
       const title = params.title.trim();
       const brief = params.brief.trim();
       if (!title || !brief) {
@@ -456,20 +513,38 @@ export function buildGenerationTools(deps: GenerationToolDeps): AgentTool<never,
         imageMapping[id] = src;
       }
       const agents = doc.stage.generatedAgentConfigs;
+      let verifiedIncline: Awaited<ReturnType<typeof createVerifiedIncline>> | undefined;
+      if (params.physicsIncline) {
+        try {
+          verifiedIncline = await createVerifiedIncline(
+            params.physicsIncline,
+            signal ?? deps.abortSignal,
+          );
+        } catch (error) {
+          if (signal?.aborted || deps.abortSignal?.aborted) throw error;
+          return result(
+            'Incline calculation or verification failed; nothing was written.',
+            { error: 'incline-verification-failed' },
+            true,
+          );
+        }
+      }
       let content: Awaited<ReturnType<typeof generateSceneContent>>;
       let contentFailure: SceneContentFailureCode | undefined;
       try {
-        content = await generateSceneContent(outline, aiCallFor(sceneContentStage(params.type)), {
-          agents,
-          languageDirective: doc.stage.languageDirective ?? '',
-          allowProceduralSkill: true,
-          ...(assignedImages.length ? { assignedImages, imageMapping } : {}),
-          ...(params.instruction ? { editDirective: params.instruction } : {}),
-          ...(baseline ? { baselineContent: baseline } : {}),
-          onFailure: (failure) => {
-            contentFailure = failure.code;
-          },
-        });
+        content = verifiedIncline
+          ? { html: verifiedIncline.html, widgetType: 'simulation' }
+          : await generateSceneContent(outline, aiCallFor(sceneContentStage(params.type)), {
+              agents,
+              languageDirective: doc.stage.languageDirective ?? '',
+              allowProceduralSkill: true,
+              ...(assignedImages.length ? { assignedImages, imageMapping } : {}),
+              ...(params.instruction ? { editDirective: params.instruction } : {}),
+              ...(baseline ? { baselineContent: baseline } : {}),
+              onFailure: (failure) => {
+                contentFailure = failure.code;
+              },
+            });
       } catch (error) {
         if (error instanceof PBLGenerationError) {
           return result(
@@ -516,12 +591,14 @@ export function buildGenerationTools(deps: GenerationToolDeps): AgentTool<never,
           true,
         );
       }
-      const actions = filterKnownActions(
-        await actionGenerator(outline, content, aiCallFor('scene-actions'), {
-          agents,
-          languageDirective: doc.stage.languageDirective ?? '',
-        }),
-      );
+      const actions = verifiedIncline
+        ? []
+        : filterKnownActions(
+            await actionGenerator(outline, content, aiCallFor('scene-actions'), {
+              agents,
+              languageDirective: doc.stage.languageDirective ?? '',
+            }),
+          );
       const built = buildCompleteScene(outline, content, actions, params.stageId, {
         sceneId: existing?.id ?? sceneIdFor(doc.scenes, params.order),
       });
@@ -568,6 +645,7 @@ export function buildGenerationTools(deps: GenerationToolDeps): AgentTool<never,
           order: scene.order,
           type: scene.type,
           actionCount: actions.length,
+          ...(verifiedIncline ? { inclineEvidence: verifiedIncline.evidence } : {}),
           skill: skill?.id,
           ...(skillViolations.length ? { skillViolations } : {}),
           ...(mediaPlaceholders.length ? { mediaPlaceholders } : {}),

@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>斜面摩擦实验</title>
+<style>
+:root { color-scheme: light; font-family: system-ui, "Microsoft YaHei UI", sans-serif; background: #f4f9f6; color: #16332d; }
+* { box-sizing: border-box; }
+body { margin: 0; padding: clamp(12px, 3vw, 30px); }
+main { max-width: 900px; margin: 0 auto; }
+h1 { margin: 0; font-size: clamp(1.2rem, 4vw, 1.9rem); }
+p { margin: 7px 0 12px; font-size: .9rem; line-height: 1.6; }
+canvas { display: block; width: 100%; height: auto; background: #eef7f2; border: 1px solid #cfe5da; border-radius: 12px; }
+.controls, .readings { display: grid; gap: 10px; margin-top: 12px; }
+.controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.readings { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+label, .readings div { min-width: 0; display: block; border-radius: 8px; border: 1px solid #d9e6df; padding: 10px; background: white; font-size: .86rem; }
+label span { float: right; font-variant-numeric: tabular-nums; font-weight: 650; }
+input { display: block; width: 100%; margin: 8px 0 0; accent-color: #146b55; }
+strong { display: block; margin-top: 4px; font-size: .96rem; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 11px 0; }
+.actions span { margin-left: auto; font-variant-numeric: tabular-nums; }
+button { border: 1px solid #a9c9b9; border-radius: 8px; background: white; color: #173e33; padding: 7px 13px; cursor: pointer; font: inherit; }
+button:first-child { background: #146b55; border-color: #146b55; color: white; }
+small { display: block; margin-top: 12px; color: #3e5b52; line-height: 1.5; }
+:focus-visible { outline: 3px solid #308567; outline-offset: 3px; }
+@media (max-width: 450px) { .readings div { padding: 7px; font-size: .76rem; } strong { font-size: .8rem; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>斜面摩擦实验</h1>
+  <p>先预测加速度方向，再只改变一个参数，比较速度和是否到达目标。</p>
+  <canvas id="slope" width="720" height="210" role="img" aria-label="滑块沿斜面向下运动示意"></canvas>
+  <div class="actions">
+    <button id="play" type="button">播放</button>
+    <button id="step" type="button">步进</button>
+    <button id="reset" type="button">重置</button>
+    <span id="time"></span>
+  </div>
+  <div class="controls">
+    <label>坡度 <span id="angle-value"></span><input id="angle" type="range" aria-label="坡度" min="0" max="75" step="any"></label>
+    <label>动摩擦系数 <span id="friction-value"></span><input id="friction" type="range" aria-label="动摩擦系数" min="0" max="1.5" step="any"></label>
+  </div>
+  <div class="readings">
+    <div>加速度<strong id="acceleration"></strong></div>
+    <div>当前速度<strong id="speed"></strong></div>
+    <div>到达情况<strong id="event"></strong></div>
+  </div>
+  <small id="baseline"></small>
+  <small>沿斜面向下为正。滑动段在速度降至零或到达目标时结束。调整参数后使用同一个解析模型计算。</small>
+</main>
+<script type="application/json" id="incline-evidence">__PHYSICS_EVIDENCE__</script>
+<script>
+(() => {
+  const byId = (id) => document.getElementById(id);
+  const reading = (id, text) => { byId(id).textContent = text; };
+  const evidence = JSON.parse(byId('incline-evidence').textContent);
+  const original = evidence.model;
+  const angle = byId('angle');
+  const friction = byId('friction');
+  const canvas = byId('slope');
+  const ctx = canvas.getContext('2d');
+  const play = byId('play');
+  let position = 0;
+  let frame;
+  let active = false;
+  let state;
+
+  function solve() {
+    const radians = angle.valueAsNumber * Math.PI / 180;
+    const acceleration = original.gravity * (
+      Math.sin(radians) - friction.valueAsNumber * Math.cos(radians)
+    );
+    const speed = original.initial_speed;
+    const stopDistance = acceleration < 0 ? -(speed ** 2) / (2 * acceleration) : Infinity;
+    const reached = stopDistance + 1e-9 >= original.distance_m;
+    const distance = Math.min(original.distance_m, stopDistance);
+    const finalSpeed = reached ? Math.sqrt(Math.max(0, speed ** 2 + 2 * acceleration * distance)) : 0;
+    return { radians, acceleration, reached, distance, elapsed: 2 * distance / (speed + finalSpeed) };
+  }
+
+  function draw(fraction) {
+    const time = fraction * state.elapsed;
+    const speed = Math.max(0, original.initial_speed + state.acceleration * time);
+    const distance = Math.min(state.distance, time * original.initial_speed + state.acceleration * time ** 2 / 2);
+    reading('time', time.toFixed(2) + ' s');
+    reading('speed', speed.toFixed(2) + ' m/s');
+    if (!ctx) return;
+    const sin = Math.sin(state.radians);
+    const cos = Math.cos(state.radians);
+    const length = Math.min(480, 110 / Math.max(sin, .01));
+    const lengthX = length * cos;
+    const lengthY = length * sin;
+    const startX = (canvas.width - lengthX) / 2;
+    const startY = 107 - lengthY / 2;
+    const endX = startX + lengthX;
+    const endY = startY + lengthY;
+    const relativeDistance = distance / original.distance_m;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#d8e9e0';
+    for (let x = 18; x < canvas.width; x += 22) {
+      for (let y = 18; y < canvas.height; y += 22) ctx.fillRect(x, y, 1, 1);
+    }
+    ctx.beginPath();
+    ctx.moveTo(startX, startY);
+    ctx.lineTo(endX, endY);
+    ctx.lineTo(endX, 190);
+    ctx.lineTo(startX, 190);
+    ctx.closePath();
+    ctx.fillStyle = '#bfe4d3';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(startX, startY);
+    ctx.lineTo(endX, endY);
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = '#227a63';
+    ctx.stroke();
+    ctx.save();
+    ctx.translate(startX + lengthX * relativeDistance, startY + lengthY * relativeDistance);
+    ctx.rotate(state.radians);
+    ctx.fillStyle = '#183932';
+    ctx.fillRect(-15, -25, 30, 24);
+    ctx.fillStyle = '#98dabb';
+    ctx.fillRect(-6, -17, 12, 3);
+    ctx.restore();
+    ctx.fillStyle = '#31584a';
+    ctx.font = '15px system-ui';
+    ctx.fillText('起点', startX - 43, startY + 5);
+    ctx.fillText('目标', endX + 13, endY + 5);
+  }
+
+  function pause() {
+    if (frame !== undefined) cancelAnimationFrame(frame);
+    active = false;
+    play.textContent = '播放';
+  }
+
+  function update() {
+    pause();
+    position = 0;
+    state = solve();
+    reading('angle-value', Number(angle.value).toFixed(1) + '°');
+    reading('friction-value', Number(friction.value).toFixed(2));
+    reading('acceleration', state.acceleration.toFixed(3) + ' m/s²');
+    reading('event', state.reached ? '可达目标' : '途中停止');
+    draw(0);
+  }
+
+  function reset() {
+    angle.value = original.angle_deg;
+    friction.value = original.friction;
+    update();
+  }
+
+  play.addEventListener('click', () => {
+    if (active) { pause(); return; }
+    if (position >= 1) position = 0;
+    active = true;
+    play.textContent = '暂停';
+    const started = performance.now() - position * 2100;
+    const tick = (now) => {
+      position = Math.max(0, Math.min(1, (now - started) / 2100));
+      draw(position);
+      if (position < 1) frame = requestAnimationFrame(tick);
+      else pause();
+    };
+    frame = requestAnimationFrame(tick);
+  });
+  angle.addEventListener('input', update);
+  friction.addEventListener('input', update);
+  byId('step').addEventListener('click', () => { pause(); position = Math.min(1, position + .1); draw(position); });
+  byId('reset').addEventListener('click', reset);
+  reading('baseline', '初始条件已通过服务端验算：ΔEk = ' +
+    evidence.verification.kinetic_change.toFixed(2) + ' J，能量残差 ' +
+    evidence.verification.energy_residual.toExponential(1) + ' J。');
+  reset();
+})();
+</script>
+</body>
+</html>
