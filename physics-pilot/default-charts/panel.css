@@ -1,0 +1,14 @@
+#physics-chart-layout { min-width: 0; flex: 1 1 auto; display: flex; flex-direction: column; container-type: inline-size; }
+#physics-chart-layout #stage { flex: 1 1 auto; min-height: clamp(255px, 43vh, 440px); }
+#physics-default-curves { padding: 9px 12px 12px; border-top: 1px solid #24334a; background: #0b1323;
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; color: #e2e8f0; }
+.physics-curve-card { min-width: 0; background: #131f32; border: 1px solid #2c415b; border-radius: 9px; padding: 9px 10px 6px; }
+.physics-curve-card header { display: flex; justify-content: space-between; gap: 6px; flex-wrap: wrap; align-items: baseline; }
+.physics-curve-card h2 { font-size: 13px; font-weight: 650; margin: 0; }
+.physics-curve-card h2 span { margin-left: 4px; color: #a3b5cd; white-space: nowrap; font-weight: 500; }
+.physics-curve-card output { color: #75def1; font: 12px ui-monospace, monospace; min-height: 1em; }
+.physics-curve-card p { margin: 1px 0 3px; color: #a3b5cd; line-height: 1.4; font-size: 11px; }
+.physics-curve-plot { height: 184px; width: 100%; }
+#physics-speed-chart { cursor: crosshair; }
+.cp-btn:disabled { opacity: .42; cursor: default; }
+@container (max-width: 570px) { #physics-default-curves { grid-template-columns: minmax(0, 1fr); } }
