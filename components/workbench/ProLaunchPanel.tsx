@@ -436,6 +436,14 @@ export function ProLaunchPanel({
   // A message needs words of its own, not only mentions; what is sent is the
   // draft with each mention written out in full (the references go as before).
   const hasWords = !!stripMentions(prompt, inlineMentions.mentions);
+  const physicsUpload = variant === 'workspace';
+  const hasProblemFile =
+    physicsUpload &&
+    materials.attachments.some(
+      (file) =>
+        file.status === 'staged' && /^(image\/(png|jpeg|webp)|application\/pdf)$/.test(file.mime),
+    );
+  const defaultProblemRequest = hasProblemFile ? t('workspace.composer.physicsProblemRequest') : '';
   /**
    * Everything but the attachments allows a send. Then a failed upload, or one
    * still on its way, holds it -- the same rule as the conversation composer:
@@ -443,15 +451,22 @@ export function ProLaunchPanel({
    * A file still being parsed or transcribed does not hold it.
    */
   const readyButAttachments =
-    hasWords && !submitting && !speechActive && !awaitingMaterial && openMenu === null;
+    (hasWords || !!defaultProblemRequest) &&
+    !submitting &&
+    !speechActive &&
+    !awaitingMaterial &&
+    openMenu === null;
   const attachmentBlockReason = materials.sendBlock
     ? blockSentence(materials.sendBlock, t)
     : undefined;
   const canSend = readyButAttachments && !attachmentBlockReason;
 
   async function submit(seededText?: string) {
-    const text = seededText ?? expandMentions(prompt, inlineMentions.mentions);
-    const ready = seededText ? !!seededText.trim() : hasWords;
+    if (seededText === undefined && openMenu !== null) return;
+    const text =
+      seededText ??
+      (hasWords ? expandMentions(prompt, inlineMentions.mentions) : defaultProblemRequest);
+    const ready = !!text.trim();
     // `submitting` is render state: two calls before the next render would both
     // read false. The ref is what actually admits one create at a time.
     if (
@@ -593,7 +608,11 @@ export function ProLaunchPanel({
           }}
           rows={2}
           ariaKeyShortcuts={COMPOSER_SEND_ARIA_KEYSHORTCUTS}
-          placeholder={t('workspace.composer.launchPlaceholder')}
+          placeholder={t(
+            physicsUpload
+              ? 'workspace.composer.physicsProblemPlaceholder'
+              : 'workspace.composer.launchPlaceholder',
+          )}
           className={cn(
             'max-h-[260px] w-full text-[14px] leading-relaxed',
             // The workspace composer is the page's centrepiece, so it gets the
@@ -615,7 +634,12 @@ export function ProLaunchPanel({
           <AttachButton
             testId="pro-launch-attach"
             disabled={submitting}
-            label={t('workspace.composer.attach')}
+            label={t(
+              physicsUpload
+                ? 'workspace.composer.physicsProblemAttach'
+                : 'workspace.composer.attach',
+            )}
+            showLabel={physicsUpload}
             onFiles={materials.addFiles}
           />
           {/* Shown exactly when the menu can open: classrooms to name, or the
@@ -647,6 +671,7 @@ export function ProLaunchPanel({
             onTranscription={handleTranscription}
           />
           <ProLaunchSend
+            label={hasProblemFile ? t('workspace.composer.physicsProblemGenerate') : undefined}
             canSend={canSend}
             heldReason={readyButAttachments ? attachmentBlockReason : undefined}
             onSubmit={() => void submit()}
@@ -658,25 +683,24 @@ export function ProLaunchPanel({
 }
 
 function ProLaunchSend({
+  label,
   canSend,
   heldReason,
   onSubmit,
 }: {
+  label?: string;
   canSend: boolean;
   heldReason?: string;
   onSubmit: () => void;
 }) {
   const { t } = useI18n();
+  const buttonLabel = label ?? t('workspace.composer.launchSend');
 
   return (
     <button
       type="button"
       data-testid="pro-launch-start"
-      aria-label={
-        heldReason
-          ? `${t('workspace.composer.launchSend')}. ${heldReason}`
-          : t('workspace.composer.launchSend')
-      }
+      aria-label={heldReason ? `${buttonLabel}. ${heldReason}` : buttonLabel}
       title={heldReason}
       onClick={onSubmit}
       // No outside-press exemption here, unlike the chat composer's send:
@@ -687,13 +711,15 @@ function ProLaunchSend({
       disabled={!canSend && !heldReason}
       aria-disabled={heldReason ? true : undefined}
       className={cn(
-        'inline-flex size-8 items-center justify-center rounded-lg transition-all duration-200',
+        'inline-flex h-8 items-center justify-center gap-1 rounded-lg transition-all duration-200',
+        label ? 'px-2 text-xs font-medium' : 'w-8',
         canSend
           ? 'bg-violet-600 text-white shadow-sm shadow-violet-600/25 hover:opacity-90'
           : 'bg-muted text-muted-foreground/40',
       )}
     >
       <ArrowUp className="size-[17px]" />
+      {label}
     </button>
   );
 }

@@ -772,11 +772,13 @@ export function AttachButton({
   onFiles,
   disabled,
   label,
+  showLabel = false,
   testId = 'workbench-attach',
 }: {
   onFiles: (files: FileList | File[]) => void;
   disabled?: boolean;
   label: string;
+  showLabel?: boolean;
   testId?: string;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -803,9 +805,13 @@ export function AttachButton({
             disabled={disabled}
             aria-label={label}
             onClick={() => inputRef.current?.click()}
-            className="inline-flex size-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-40"
+            className={cn(
+              'inline-flex h-8 items-center justify-center gap-1.5 rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-40',
+              showLabel ? 'px-2 text-xs font-medium' : 'w-8',
+            )}
           >
             <Paperclip className="size-4" />
+            {showLabel && label}
           </button>
         </TooltipTrigger>
         <TooltipContent side="top" className="text-xs">
