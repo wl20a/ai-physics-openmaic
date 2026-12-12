@@ -2,8 +2,7 @@
 /**
  * Request and node keys come from a conversation's own event sequence, so
  * two conversations reuse them. What the preview remembers about a request
- * (the cast already revealed, a question handed back) belongs to one
- * conversation and must not carry into another with the same keys.
+ * belongs to one conversation. Roster events should not take over the preview.
  */
 import { act, createElement, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -74,7 +73,7 @@ const scene = () =>
   container.querySelector('[data-testid="workspace-request-activity"]')?.getAttribute('data-scene');
 
 describe('preview memory across conversations', () => {
-  it("reveals the cast in a second conversation whose request key matches the first's", async () => {
+  it("skips the cast in a second conversation whose request key matches the first's", async () => {
     // Opened well after set_roster: the late viewer's reveal.
     const openedAt = firstPageAt + 20_000;
     vi.setSystemTime(openedAt);
@@ -92,17 +91,17 @@ describe('preview memory across conversations', () => {
     await act(async () =>
       root.render(createElement(WorkspaceRequestActivity, { closedKey: null, onClose: () => {} })),
     );
-    expect(scene()).toBe('assembling');
+    expect(scene()).toBe('generating');
     await act(async () => vi.advanceTimersByTime(rosterRevealMs(3) + 2_000));
     expect(scene()).toBe('generating');
 
     // Another conversation, same event ids, so the same request key.
     await attach('session-b');
     await act(async () => vi.advanceTimersByTime(300));
-    expect(scene()).toBe('assembling');
+    expect(scene()).toBe('generating');
   });
 
-  it('reveals the cast when a preview that was hidden through set_roster is shown', async () => {
+  it('opens a previously hidden preview without a cast replay', async () => {
     const openedAt = firstPageAt + 20_000;
     vi.setSystemTime(openedAt);
     const fold = foldUntil(firstPageAt);
@@ -119,9 +118,9 @@ describe('preview memory across conversations', () => {
     // Behind a course tab the whole time the cast would have played.
     await act(async () => root.render(preview(true)));
     await act(async () => vi.advanceTimersByTime(rosterRevealMs(3) + 5_000));
-    // Shown: this viewer has not seen the cast yet.
+    // Resume the visible preview directly.
     await act(async () => root.render(preview(false)));
-    expect(scene()).toBe('assembling');
+    expect(scene()).toBe('generating');
     expect(
       container.querySelectorAll(
         '[data-testid="request-preview-roster-card"][data-revealed="true"]',
@@ -129,7 +128,7 @@ describe('preview memory across conversations', () => {
     ).toHaveLength(0);
   });
 
-  it('reveals the cast after a question the late viewer landed on is answered', async () => {
+  it('continues after a question without revealing the cast', async () => {
     const rosterAt = frames.find(
       ([, type, data]) =>
         type === 'tool_execution_end' && (data as { toolName?: string }).toolName === 'set_roster',
@@ -175,11 +174,11 @@ describe('preview memory across conversations', () => {
     await act(async () => vi.advanceTimersByTime(20));
     await attach('running');
     await act(async () => vi.advanceTimersByTime(300));
-    // The cast has never been on screen: it is revealed now.
-    expect(scene()).toBe('assembling');
+    await act(async () => vi.advanceTimersByTime(3000));
+    expect(scene()).toBe('generating');
   });
 
-  it('reveals a replacement cast that arrived while the preview was hidden', async () => {
+  it('does not reveal a replacement cast that arrived while the preview was hidden', async () => {
     let state = foldUntil(firstPageAt);
     let id = frames.length;
     const add = (ts: number, type: string, data: unknown) => {
@@ -228,18 +227,8 @@ describe('preview memory across conversations', () => {
     await attach();
     await act(async () => vi.advanceTimersByTime(10_000));
 
-    // Shown again: the replacement cast is revealed, in full.
     await act(async () => root.render(preview(false)));
-    const flipped = () =>
-      container.querySelectorAll(
-        '[data-testid="request-preview-roster-card"][data-revealed="true"]',
-      ).length;
-    expect(scene()).toBe('assembling');
-    expect(container.textContent).toContain('Teacher Wu');
-    // From face down, at the classic pace, through every card.
-    expect(flipped()).toBe(0);
-    await act(async () => vi.advanceTimersByTime(rosterRevealMs(2)));
-    expect(scene()).toBe('assembling');
-    expect(flipped()).toBe(2);
+    expect(container.querySelector('[data-testid="request-preview-roster-card"]')).toBeNull();
+    expect(container.textContent).not.toContain('Teacher Wu');
   });
 });
