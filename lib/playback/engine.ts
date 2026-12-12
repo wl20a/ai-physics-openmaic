@@ -689,11 +689,11 @@ export class PlaybackEngine {
           this.processNext(generation);
           return;
         }
-        // Skip if the discussion's agent isn't in the user's selected list
         if (
-          discussionAction.agentId &&
-          this.callbacks.isAgentSelected &&
-          !this.callbacks.isAgentSelected(discussionAction.agentId)
+          this.callbacks.allowDiscussions === false ||
+          (discussionAction.agentId &&
+            this.callbacks.isAgentSelected &&
+            !this.callbacks.isAgentSelected(discussionAction.agentId))
         ) {
           this.markDiscussionConsumed(discussionAction.id);
           this.processNext(generation);

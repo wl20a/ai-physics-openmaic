@@ -40,6 +40,9 @@ export interface PlaybackEngineCallbacks {
   onSpeakerChange?: (role: string) => void;
   onEffectFire?: (effect: Effect) => void;
 
+  /** Skip stored discussion invitations in lecture-only playback. */
+  allowDiscussions?: boolean;
+
   // Proactive discussion
   onProactiveShow?: (trigger: TriggerEvent) => void;
   onProactiveHide?: () => void;

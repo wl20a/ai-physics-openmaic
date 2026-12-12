@@ -12,9 +12,11 @@ export type ClassroomPanel = 'directory' | 'lecture' | 'chat';
 export function MobileClassroomNav({
   active,
   live,
+  lectureOnly = false,
   onSelect,
 }: {
   readonly active: ClassroomPanel | null;
+  readonly lectureOnly?: boolean;
   /** Someone at the roundtable is speaking; shown on the classroom tab while it is hidden. */
   readonly live?: boolean;
   readonly onSelect: (panel: ClassroomPanel | null) => void;
@@ -34,28 +36,30 @@ export function MobileClassroomNav({
           ['lecture', 'lecture', BookOpen, t('mobileClassroom.lecture')],
           ['chat', 'chat', MessageSquare, t('mobileClassroom.chat')],
         ] as const
-      ).map(([panel, id, Icon, label]) => (
-        <button
-          key={id}
-          type="button"
-          role="tab"
-          aria-label={label}
-          aria-selected={active === panel}
-          data-testid={`mobile-nav-${id}`}
-          data-live={panel === null && live && active !== null ? 'true' : undefined}
-          onClick={() => onSelect(panel)}
-        >
-          <Icon size={20} aria-hidden />
-          <span>{label}</span>
-          {panel === null && (
-            <i className="mobile-classroom-nav-live" aria-hidden>
-              <b />
-              <b />
-              <b />
-            </i>
-          )}
-        </button>
-      ))}
+      )
+        .filter(([panel]) => !lectureOnly || panel !== 'chat')
+        .map(([panel, id, Icon, label]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-label={label}
+            aria-selected={active === panel}
+            data-testid={`mobile-nav-${id}`}
+            data-live={panel === null && live && active !== null ? 'true' : undefined}
+            onClick={() => onSelect(panel)}
+          >
+            <Icon size={20} aria-hidden />
+            <span>{label}</span>
+            {panel === null && (
+              <i className="mobile-classroom-nav-live" aria-hidden>
+                <b />
+                <b />
+                <b />
+              </i>
+            )}
+          </button>
+        ))}
     </nav>
   );
 }

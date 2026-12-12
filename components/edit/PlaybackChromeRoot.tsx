@@ -877,6 +877,7 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
 
         // Create new PlaybackEngine
         const engine = new PlaybackEngine([currentScene], actionEngine, audioPlayerRef.current, {
+          allowDiscussions: false,
           beforeSpeech: pauseInteractiveMedia,
           onModeChange: (mode) => {
             setEngineMode(mode);
@@ -1946,6 +1947,7 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
     };
     const mobileNav = mobile ? (
       <MobileClassroomNav
+        lectureOnly
         active={mobilePanel}
         live={engineMode === 'playing' || chatIsStreaming}
         onSelect={chooseMobilePanel}
@@ -2169,6 +2171,7 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
               )}
             >
               <Roundtable
+                lectureOnly
                 mobile={mobile}
                 onMobileBack={exitMobileClassroom}
                 mobileFocused={!mobileDockExpanded}
@@ -2395,6 +2398,7 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
             </button>
           )}
           <ChatArea
+            lectureOnly
             mobile={mobile}
             mobileQuickReply={
               showMobileQuickReplies
