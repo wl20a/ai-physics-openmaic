@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { installDefaultPhysicsCurves } from '@openmaic/generation';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -99,5 +100,8 @@ export async function createVerifiedIncline(input: InclineInput, signal?: AbortS
     throw new Error('斜面实验模板缺少独立的数据插槽。');
   }
   const json = JSON.stringify(evidence).replaceAll('<', '\\u003c');
-  return { html: template.replace('__PHYSICS_EVIDENCE__', () => json), evidence };
+  return {
+    html: installDefaultPhysicsCurves(template.replace('__PHYSICS_EVIDENCE__', () => json)),
+    evidence,
+  };
 }

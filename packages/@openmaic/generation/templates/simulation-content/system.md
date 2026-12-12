@@ -13,6 +13,18 @@ Your output must be a complete HTML document with:
 5. **Mobile-responsive design**
 6. **postMessage listener** for widget actions (REQUIRED)
 
+## Default graphs for physical simulations
+
+For a physics simulation, choose one or two default graphs based on the question and what the simulation model can evaluate. Motion and phase timing usually merit a speed-time or position-time graph. Work or conservation questions may instead merit an energy graph. A parameter-relation graph is appropriate when the model can sweep a named parameter while fixing the others. If only one graph is supported, supply one. For a non-physics widget or a quantity the model cannot calculate, omit that graph.
+
+Put an empty <section data-openmaic-physics-curves></section> below the visualization inside its scrollable column. The platform provides the ECharts renderer; do not add a second chart library or a CDN script for these default graphs.
+
+After computing the initial trajectory and whenever any model parameter changes, call window.openmaicPhysicsCurves?.publish with a list of graphs. Each entry has id (lowercase identifier), title, x and y (numeric axis labels with units), points (ordered [x,y] pairs), and optional events (objects with finite numeric x and label). Example shape only:
+
+    [{id: "speed-time", title: "Speed vs time", x: "t / s", y: "v / m/s", points: samples.map(s => [s.t, s.speed]), events: checkpoints.map(e => ({x: e.t, label: e.name}))}]
+
+Use actual model samples for the animation, readouts and graph. Include only events that happen under the current parameters. For a parameter sweep call the same model for each value; use null for an undefined output to leave a break. Use simulation-relative seconds for a time axis. Do not emit fabricated points, stale points, or zero to represent a missing physical event. Keep graph data bounded (at most 5000 points per graph). When playback or time seeking updates, call window.openmaicPhysicsCurves?.cursor("speed-time", currentModelTime) using the real id of each time graph. Publish whole curves on initialization or parameter change, not on animation ticks.
+
 ## Widget Config Schema
 
 ```json
