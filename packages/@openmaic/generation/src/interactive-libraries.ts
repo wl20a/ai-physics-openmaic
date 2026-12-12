@@ -29,6 +29,16 @@ export const INTERACTIVE_LIBRARIES = [
     cdnjs: 'three.js',
   },
   {
+    package: 'echarts',
+    license: 'LICENSE',
+    version: '6.0.0',
+    compatibility: 'major',
+    entry: 'dist/echarts.min.js',
+    files: ['dist/echarts.min.js', 'NOTICE'],
+    aliases: { 'echarts.min.js': 'dist/echarts.min.js' },
+    cdnjs: 'echarts',
+  },
+  {
     package: 'chart.js',
     license: 'LICENSE.md',
     version: '4.4.8',

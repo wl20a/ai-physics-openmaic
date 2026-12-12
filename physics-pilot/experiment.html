@@ -48,6 +48,7 @@ small { display: block; margin-top: 12px; color: #3e5b52; line-height: 1.5; }
     <div>当前速度<strong id="speed"></strong></div>
     <div>到达情况<strong id="event"></strong></div>
   </div>
+  <section data-openmaic-physics-curves></section>
   <small id="baseline"></small>
   <small>沿斜面向下为正。滑动段在速度降至零或到达目标时结束。调整参数后使用同一个解析模型计算。</small>
 </main>
@@ -81,9 +82,27 @@ small { display: block; margin-top: 12px; color: #3e5b52; line-height: 1.5; }
     return { radians, acceleration, reached, distance, elapsed: 2 * distance / (speed + finalSpeed) };
   }
 
+  const speedAt = (time) => Math.max(0, original.initial_speed + state.acceleration * time);
+  function publishCurves() {
+    const speed = Array.from({ length: 61 }, (_, i) => {
+      const t = state.elapsed * i / 60;
+      return [t, speedAt(t)];
+    });
+    const normal = Array.from({ length: 101 }, (_, i) => {
+      const m = 0.1 + 99.9 * i / 100;
+      return [m, m * original.gravity * Math.cos(state.radians)];
+    });
+    window.openmaicPhysicsCurves?.publish([
+      { id: 'speed-time', title: '对地速率 v–t', x: 't / s', y: 'v / m/s', points: speed,
+        events: [{ x: state.elapsed, label: state.reached ? '到达目标' : '滑动停止' }] },
+      { id: 'normal-mass', title: '支持力 N–m', x: 'm / kg', y: 'N / N', points: normal },
+    ]);
+  }
+
   function draw(fraction) {
     const time = fraction * state.elapsed;
-    const speed = Math.max(0, original.initial_speed + state.acceleration * time);
+    const speed = speedAt(time);
+    window.openmaicPhysicsCurves?.cursor('speed-time', time);
     const distance = Math.min(state.distance, time * original.initial_speed + state.acceleration * time ** 2 / 2);
     reading('time', time.toFixed(2) + ' s');
     reading('speed', speed.toFixed(2) + ' m/s');
@@ -145,6 +164,7 @@ small { display: block; margin-top: 12px; color: #3e5b52; line-height: 1.5; }
     reading('friction-value', Number(friction.value).toFixed(2));
     reading('acceleration', state.acceleration.toFixed(3) + ' m/s²');
     reading('event', state.reached ? '可达目标' : '途中停止');
+    publishCurves();
     draw(0);
   }
 
