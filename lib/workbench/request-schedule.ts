@@ -44,6 +44,7 @@ export interface RequestScheduleOptions {
   readonly holdMs: number;
   /** How far the screen may fall behind before it skips to the newest scene. */
   readonly maxLagMs: number;
+  readonly showRosterReveal?: boolean;
 }
 
 /**
@@ -276,7 +277,7 @@ export function scheduleRequestPreview(
 ): RequestPreviewView {
   const { holdMs, maxLagMs } = options;
   const changes = sceneChanges(track, now);
-  const roster = rosterOf(track.steps, now);
+  const roster = options.showRosterReveal === false ? null : rosterOf(track.steps, now);
 
   // ── Which scene is on screen: hold, then the next one in order ───────────
   let shown = 0;

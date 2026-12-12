@@ -27,7 +27,6 @@ type Translate = (key: string, options?: Record<string, unknown>) => string;
 import { requestTrack, type RequestTrack } from '@/lib/workbench/request-activity';
 import {
   DEFAULT_REQUEST_SCHEDULE,
-  latestRosterAt,
   scheduleRequestPreview,
   type RequestPreviewView,
 } from '@/lib/workbench/request-schedule';
@@ -35,11 +34,9 @@ import { skillTitle, useAgentSkills } from '@/lib/workbench/agent-skills';
 import { useQuestionHost } from '@/lib/workbench/question-host';
 import {
   ActionsVisualizer,
-  AgentGenerationVisualizer,
   ContentVisualizer,
   WebSearchVisualizer,
 } from '@/components/generation/step-visualizers';
-import { RosterRevealVisualizer } from '@/components/generation/roster-reveal';
 import { presentTool } from '../chat/tool-presentation';
 import { TextBlock } from '../chat/text-block';
 import { QuestionForm } from '../chat/question-form';
@@ -141,33 +138,9 @@ export function WorkspaceRequestActivity({
     [chat, status, replaying, sessionPrompt],
   );
   const now = useRequestClock(track);
-  // When this viewer first had the cast in hand: a page opened or reloaded
-  // after set_roster still gets the reveal (see `RequestViewerMemory`).
-  // Keyed with the conversation: request keys repeat across conversations.
-  // And with the cast: a request that calls set_roster again has a new cast
-  // to reveal, seen or not.
-  const castAt = track ? latestRosterAt(track, now) : null;
-  const rosterKey = track ? sessionScopedKey(sessionId, `${track.key}@${castAt ?? ''}`) : null;
-  const [rosterSeen, setRosterSeen] = useState<{ key: string; at: number } | null>(null);
-  const rosterSeenAt = rosterKey !== null && rosterSeen?.key === rosterKey ? rosterSeen.at : null;
   const view = track
-    ? scheduleRequestPreview(track, now, DEFAULT_REQUEST_SCHEDULE, { rosterSeenAt })
+    ? scheduleRequestPreview(track, now, { ...DEFAULT_REQUEST_SCHEDULE, showRosterReveal: false })
     : null;
-  // Only a viewer looking at the preview has seen the cast: one on a course
-  // tab, or with the pane folded, gets the reveal when the preview comes back.
-  // Nor has one whose preview is showing a question instead: the cast is
-  // revealed once the scene can turn to it (`asking` always wins over the
-  // reveal, see the scheduler), so it is recorded then.
-  if (
-    rosterKey !== null &&
-    view?.roster &&
-    rosterSeenAt === null &&
-    !hidden &&
-    view.mode === 'scene' &&
-    view.scene !== 'asking'
-  ) {
-    setRosterSeen({ key: rosterKey, at: now });
-  }
   // Has any request of this conversation done something (a tool call, a
   // question)? Then the conversation has a placeholder to keep.
   const conversationActive = chat.some(
@@ -207,7 +180,6 @@ export function WorkspaceRequestActivity({
         prompt={track.prompt}
         queued={status === 'queued'}
         hidden={hidden}
-        revealKey={rosterSeenAt ?? 'unseen'}
         onClose={() => onClose(track.key)}
         onCollapse={onCollapse}
         strip={strip}
@@ -316,7 +288,6 @@ function RequestPreview({
   prompt,
   queued,
   hidden,
-  revealKey,
   onClose,
   onCollapse,
   strip,
@@ -328,11 +299,6 @@ function RequestPreview({
   /** The request waits for a free runner: nothing has started yet. */
   readonly queued: boolean;
   readonly hidden: boolean;
-  /**
-   * When this viewer first saw the cast. A reveal that played while the
-   * preview was hidden restarts from face down once it is seen.
-   */
-  readonly revealKey: number | 'unseen';
   readonly onClose: () => void;
   readonly onCollapse?: () => void;
   readonly strip?: PreviewTabStrip;
@@ -344,9 +310,6 @@ function RequestPreview({
   const hosted = useHostedQuestion(view, hidden);
   const copy = sceneCopy(view, t, queued);
   const asking = view.scene === 'asking' && view.question !== null && view.mode === 'scene';
-  // The cast's reveal owns the scene area while it plays, like the classic modal.
-  const revealing = view.scene === 'assembling' && view.roster !== null && view.mode === 'scene';
-
   return (
     <section
       data-testid="workspace-request-activity"
@@ -410,7 +373,7 @@ function RequestPreview({
         <div
           className={cn(
             'z-10 my-auto flex w-full flex-col items-center gap-6 transition-[max-width] duration-500',
-            asking ? 'max-w-2xl' : revealing ? 'max-w-4xl' : 'max-w-lg',
+            asking ? 'max-w-2xl' : 'max-w-lg',
           )}
         >
           {asking && view.question ? (
@@ -434,24 +397,14 @@ function RequestPreview({
           ) : (
             <AnimatePresence mode="wait" initial={false}>
               <motion.div
-                key={revealing ? 'roster' : 'scene'}
+                key="scene"
                 className="w-full"
                 initial={reduced ? false : { opacity: 0, y: 12, scale: 0.98 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={reduced ? { opacity: 0 } : { opacity: 0, y: -8, scale: 0.98 }}
                 transition={{ duration: reduced ? 0 : 0.35, ease: EASE }}
               >
-                {revealing && view.roster ? (
-                  <div
-                    data-testid="request-preview-card"
-                    className={cn(CARD, 'items-center px-6 pb-7 pt-5 text-center md:px-8')}
-                  >
-                    <EquippedSkills skills={view.skills} t={t} className="mb-4" />
-                    <RosterRevealVisualizer key={revealKey} agents={view.roster} />
-                  </div>
-                ) : (
-                  <SceneCard view={view} copy={copy} prompt={prompt} t={t} />
-                )}
+                <SceneCard view={view} copy={copy} prompt={prompt} t={t} />
               </motion.div>
             </AnimatePresence>
           )}
@@ -762,8 +715,7 @@ function SceneVisual({
         />
       );
     case 'assembling':
-      // The classic "?" cards until the roster exists; the reveal then owns the card.
-      return <AgentGenerationVisualizer />;
+      return <ContentVisualizer />;
     case 'speaking':
       return <ActionsVisualizer />;
     case 'resting':
