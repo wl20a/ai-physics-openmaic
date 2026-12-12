@@ -42,6 +42,7 @@ export interface CanvasToolbarProps {
   readonly chatCollapsed?: boolean;
   readonly onToggleSidebar?: () => void;
   readonly onToggleChat?: () => void;
+  readonly lectureOnly?: boolean;
   readonly onPrevSlide: () => void;
   readonly onNextSlide: () => void;
   readonly onPlayPause: () => void;
@@ -98,6 +99,7 @@ export function CanvasToolbar({
   chatCollapsed,
   onToggleSidebar,
   onToggleChat,
+  lectureOnly = false,
   onPrevSlide,
   onNextSlide,
   onPlayPause,
@@ -543,8 +545,20 @@ export function CanvasToolbar({
                 ? 'text-gray-400 dark:text-gray-500'
                 : 'text-gray-600 dark:text-gray-300',
             )}
-            aria-label={t(chatCollapsed ? 'stage.chatPanel.expand' : 'stage.chatPanel.collapse')}
-            title={t(chatCollapsed ? 'stage.chatPanel.expand' : 'stage.chatPanel.collapse')}
+            aria-label={t(
+              lectureOnly
+                ? 'chat.tabs.lecture'
+                : chatCollapsed
+                  ? 'stage.chatPanel.expand'
+                  : 'stage.chatPanel.collapse',
+            )}
+            title={t(
+              lectureOnly
+                ? 'chat.tabs.lecture'
+                : chatCollapsed
+                  ? 'stage.chatPanel.expand'
+                  : 'stage.chatPanel.collapse',
+            )}
           >
             {/* A panel, not a speech bubble: the bubble is the classroom's own
                 type-to-speak control, and the two must not read as one. */}

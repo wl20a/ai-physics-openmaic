@@ -82,6 +82,26 @@ describe('discussion consumption emits a progress snapshot', () => {
     expect(snapshotsWith(onProgress, 'disc-auto').length).toBeGreaterThan(0);
   });
 
+  it('skips even a discussion without an assigned role and continues the experiment', async () => {
+    const actionEngine = createActionEngine();
+    const onProactiveShow = vi.fn();
+    const experimentAction = {
+      id: 'widget',
+      type: 'widget_setState',
+      state: { mass: 2 },
+    } as Action;
+    const engine = new PlaybackEngine(
+      [scene([discussion('disc-disabled'), experimentAction])],
+      actionEngine,
+      createAudioPlayer(),
+      { allowDiscussions: false, onProactiveShow },
+    );
+
+    engine.start();
+    await vi.waitFor(() => expect(actionEngine.execute).toHaveBeenCalledWith(experimentAction));
+    expect(onProactiveShow).not.toHaveBeenCalled();
+  });
+
   it('publishes the fact when the user skips the proactive card', async () => {
     vi.useFakeTimers();
     const onProgress = vi.fn();

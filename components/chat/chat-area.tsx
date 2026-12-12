@@ -30,6 +30,7 @@ import { SessionList } from './session-list';
 import { LectureNotesView } from './lecture-notes-view';
 
 interface ChatAreaProps {
+  lectureOnly?: boolean;
   mobile?: boolean;
   mobileQuickReply?: {
     fromAgentId?: string;
@@ -103,6 +104,7 @@ export const ChatArea = forwardRef<ChatAreaRef, ChatAreaProps>(
   (
     {
       mobile = false,
+      lectureOnly = false,
       mobileQuickReply,
       onTabChange,
       className,
@@ -397,7 +399,7 @@ export const ChatArea = forwardRef<ChatAreaRef, ChatAreaProps>(
 
         <div className={cn('flex flex-col w-full h-full overflow-hidden', collapsed && 'hidden')}>
           <Tabs
-            value={activeTab}
+            value={lectureOnly ? 'lecture' : activeTab}
             onValueChange={(v) => switchToTab(v as 'lecture' | 'chat')}
             className="flex flex-col h-full gap-0"
           >
@@ -408,17 +410,19 @@ export const ChatArea = forwardRef<ChatAreaRef, ChatAreaProps>(
                   <BookOpen className="w-3.5 h-3.5" />
                   {t(mobile ? 'mobileClassroom.lecture' : 'chat.tabs.lecture')}
                 </TabsTrigger>
-                <TabsTrigger value="chat" className="text-xs gap-1 flex-1 relative">
-                  <MessageSquare className="w-3.5 h-3.5" />
-                  {t(mobile ? 'mobileClassroom.chat' : 'chat.tabs.chat')}
-                  {/* Amber pulse dot when there's an active chat session and user is on Notes tab */}
-                  {hasActiveChatSession && activeTab === 'lecture' && (
-                    <span className="absolute -top-0.5 -right-0.5 flex h-2 w-2">
-                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75" />
-                      <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-500" />
-                    </span>
-                  )}
-                </TabsTrigger>
+                {!lectureOnly && (
+                  <TabsTrigger value="chat" className="text-xs gap-1 flex-1 relative">
+                    <MessageSquare className="w-3.5 h-3.5" />
+                    {t(mobile ? 'mobileClassroom.chat' : 'chat.tabs.chat')}
+                    {/* Amber pulse dot when there's an active chat session and user is on Notes tab */}
+                    {hasActiveChatSession && activeTab === 'lecture' && (
+                      <span className="absolute -top-0.5 -right-0.5 flex h-2 w-2">
+                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75" />
+                        <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-500" />
+                      </span>
+                    )}
+                  </TabsTrigger>
+                )}
               </TabsList>
 
               {onCollapseChange && (

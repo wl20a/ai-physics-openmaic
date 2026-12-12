@@ -63,6 +63,7 @@ export interface DiscussionRequest {
 }
 
 interface RoundtableProps {
+  readonly lectureOnly?: boolean;
   readonly onMobileBack?: () => void;
   readonly mobile?: boolean;
   readonly mobileComposerHost?: HTMLElement | null;
@@ -154,6 +155,7 @@ interface RoundtableProps {
 const NON_PRESENTATION_INPUT_MAX_HEIGHT_PX = 100;
 
 export function Roundtable({
+  lectureOnly = false,
   onMobileBack,
   mobile = false,
   mobileComposerHost,
@@ -504,7 +506,7 @@ export function Roundtable({
   // T = toggle text input, V = toggle voice input, Escape = dismiss panels,
   // Space = discussion pause/resume (during live flow)
   useEffect(() => {
-    if (mobile) return;
+    if (mobile || lectureOnly) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       // Escape should always work, even when typing in an input
       if (e.key === 'Escape') {
@@ -559,6 +561,7 @@ export function Roundtable({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [
     mobile,
+    lectureOnly,
     isInLiveFlow,
     isDiscussionPaused,
     thinkingState,
@@ -744,6 +747,7 @@ export function Roundtable({
       chatCollapsed={chatCollapsed}
       onToggleSidebar={mobile ? undefined : onToggleSidebar}
       onToggleChat={mobile ? undefined : onToggleChat}
+      lectureOnly={lectureOnly}
       onPrevSlide={onPrevSlide ?? (() => {})}
       onNextSlide={onNextSlide ?? (() => {})}
       onPlayPause={onPlayPause ?? (() => {})}
@@ -769,7 +773,9 @@ export function Roundtable({
       onToggleElementPick={onToggleElementPick}
       nextOpensEnd={nextOpensEnd}
       dockCollapsed={dock.collapsed}
-      onToggleDock={mobile || isPresenting ? undefined : () => setDockCollapsed(!dock.collapsed)}
+      onToggleDock={
+        lectureOnly || mobile || isPresenting ? undefined : () => setDockCollapsed(!dock.collapsed)
+      }
     />
   );
   const referencePill = elementReferencePill ? (
@@ -1221,6 +1227,29 @@ export function Roundtable({
         </div>
       </div>
     ) : null;
+
+  if (lectureOnly) {
+    return (
+      <div
+        data-testid="lecture-only-controls"
+        className={cn(
+          'border-t border-gray-100 bg-white/95 dark:border-gray-800 dark:bg-gray-900/95',
+          mobile && 'mobile-roundtable',
+        )}
+      >
+        {!mobile && lectureSpeech && (
+          <p
+            data-testid="lecture-caption"
+            className="max-h-24 overflow-auto px-4 py-2 text-center text-sm text-gray-800 dark:text-gray-100"
+          >
+            {lectureSpeech}
+          </p>
+        )}
+        <div className={cn(isPresenting && !controlsVisible && 'invisible')}>{toolbar}</div>
+        {mobile && mobileNav}
+      </div>
+    );
+  }
 
   if (mobile)
     return (
