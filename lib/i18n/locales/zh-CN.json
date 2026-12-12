@@ -2670,7 +2670,7 @@
       "physicsProblemAttach": "上传题目",
       "physicsProblemPlaceholder": "上传物理题截图或 PDF，也可以补充你想观察的过程或曲线",
       "physicsProblemGenerate": "生成交互实验",
-      "physicsProblemRequest": "请读取我上传的物理题，按题设用 OpenMAIC 创建一节含可调参交互仿真（interactive，simulation）的课堂，并用可计算的数据绘制一到两张最贴合题问的默认曲线。动画、读数与曲线应共享模型；题图或关键条件无法确认时先询问，演示设定须明确标注。请直接生成可打开的课堂场景。",
+      "physicsProblemRequest": "请读取我上传的物理题，按题设用 OpenMAIC 创建一节课堂，直接生成一个可调参的交互仿真场景（generate_scene 的 type=interactive，widgetType=simulation，order=1）作为课堂第一页，并用可计算的数据绘制一到两张最贴合题问的默认曲线。动画、读数与曲线应共享模型；题图或关键条件无法确认时先询问，演示设定须明确标注。请直接生成可打开的课堂场景。",
       "launchPlaceholder": "描述你想创造的学习体验",
       "launchSend": "开始构建"
     },

@@ -2670,7 +2670,7 @@
       "physicsProblemAttach": "Upload problem",
       "physicsProblemPlaceholder": "Upload a physics screenshot or PDF, and optionally describe what to explore",
       "physicsProblemGenerate": "Generate experiment",
-      "physicsProblemRequest": "Read the attached physics problem and create an OpenMAIC classroom with a playable interactive simulation and adjustable parameters. Choose one or two default graphs relevant to the question from the model data. Keep the animation, readouts and graphs consistent. Clarify ambiguous conditions and identify demonstration assumptions.",
+      "physicsProblemRequest": "Read the attached physics problem and create an OpenMAIC classroom whose first page is the playable interactive simulation (generate_scene: type=interactive, widgetType=simulation, order=1), with adjustable parameters. Choose one or two default graphs relevant to the question from the model data. Keep the animation, readouts and graphs consistent. Clarify ambiguous conditions and identify demonstration assumptions.",
       "launchPlaceholder": "Describe the learning experience you want to create",
       "launchSend": "Start build"
     },
