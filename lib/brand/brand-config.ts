@@ -21,6 +21,7 @@ export interface BrandConfig {
   markSrc: string;
   /** Browser theme color (`<meta name="theme-color">` / PWA). */
   themeColor: string;
+  showUpstreamGitHub?: boolean;
 }
 
 /** The default brand: the product itself, with no vendor overrides. */
@@ -31,4 +32,14 @@ export const DEFAULT_BRAND: BrandConfig = {
   logoHasWordmark: true,
   markSrc: '/openmaic-mark.png',
   themeColor: '#722ed1',
+};
+
+export const AI_PHYSICS_BRAND: BrandConfig = {
+  productName: 'AI Physics',
+  shortName: 'AI Physics',
+  logoSrc: '/ai-physics-wordmark.png',
+  logoHasWordmark: true,
+  markSrc: '/ai-physics-mark.png',
+  themeColor: '#172343',
+  showUpstreamGitHub: false,
 };

@@ -36,7 +36,10 @@ import { WorkspaceEntry } from '@/components/workbench/WorkspaceEntry';
 
 export const dynamic = 'force-dynamic';
 
-export default function WorkspacePage() {
+import { requirePhysicsAccount } from '@/lib/server/identity/host/physics-accounts';
+
+export default async function WorkspacePage() {
+  await requirePhysicsAccount();
   if (!isWorkbenchEntryEnabled()) redirect('/');
 
   return <WorkspaceEntry />;

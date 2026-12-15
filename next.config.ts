@@ -138,5 +138,17 @@ export default function config(phase: string): NextConfig {
         'ask them to make this change.',
     );
   }
+  if (process.env.OPENMAIC_DESKTOP_PRODUCTION === '1') {
+    return {
+      ...nextConfig,
+      distDir:
+        process.env.AI_PHYSICS_ACCOUNTS !== '1'
+          ? '.next/desktop'
+          : process.env.AI_PHYSICS_DESKTOP_ALTERNATE === '1'
+            ? '.next/desktop-accounts-alternate'
+            : '.next/desktop-accounts',
+      output: undefined,
+    };
+  }
   return nextConfig;
 }

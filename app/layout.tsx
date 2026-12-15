@@ -1,4 +1,11 @@
 import type { Metadata, Viewport } from 'next';
+import { BrandProvider } from '@/lib/brand/brand-context';
+import { AI_PHYSICS_BRAND } from '@/lib/brand/brand-config';
+import { PhysicsAccountProvider } from '@/components/physics-account/account-provider';
+import {
+  physicsAccount,
+  physicsAccountsEnabled,
+} from '@/lib/server/identity/host/physics-accounts';
 import { AdaptiveProvider } from '@/lib/adaptive/adaptive-provider';
 import { identifyRequestDevice } from '@/lib/adaptive/request-device';
 import { cookies, headers } from 'next/headers';
@@ -55,11 +62,17 @@ export const viewport: Viewport = {
   initialScale: 1,
 };
 
-export const metadata: Metadata = {
+const upstreamMetadata: Metadata = {
   title: 'OpenMAIC',
   description:
     'The open-source AI interactive classroom. Upload a PDF to instantly generate an immersive, multi-agent learning experience.',
 };
+
+export function generateMetadata(): Metadata {
+  return physicsAccountsEnabled()
+    ? { title: 'AI Physics', description: '交互实验与课堂工作台', icons: '/ai-physics-mark.png' }
+    : upstreamMetadata;
+}
 
 export default async function RootLayout({
   children,
@@ -68,7 +81,17 @@ export default async function RootLayout({
 }>) {
   // The client hydrates with this same locale and bundle instead of detecting
   // its own, so the first render matches the server's HTML.
-  const [cookieStore, headerStore] = await Promise.all([cookies(), headers()]);
+  const [cookieStore, headerStore, account] = await Promise.all([
+    cookies(),
+    headers(),
+    physicsAccount(),
+  ]);
+  const physics = physicsAccountsEnabled();
+  const content = (
+    <ExporterSdkProvider enabled={isExporterSdkEnabled()}>
+      <AccessCodeGuard>{children}</AccessCodeGuard>
+    </ExporterSdkProvider>
+  );
   const locale = resolveRequestLocale({
     cookie: cookieStore.get(LOCALE_COOKIE)?.value,
     acceptLanguage: headerStore.get('accept-language'),
@@ -88,22 +111,26 @@ export default async function RootLayout({
         <AdaptiveProvider initialMobileLayout={initialMobileLayout}>
           <ThemeProvider>
             <I18nProvider initialLocale={locale} initialResources={resources}>
-              <ModelSettingsInit />
-              <AgentRegistryInit />
-              {/* The workspace shell's host extension slots, empty upstream. A
-                  deployment that adds rail entries, account menu items or an
-                  account summary provides them here (see
-                  `lib/workbench/shell-extensions.tsx`). */}
-              <WorkbenchShellExtensionsProvider>
-                <ExporterSdkProvider enabled={isExporterSdkEnabled()}>
-                  <AccessCodeGuard>{children}</AccessCodeGuard>
-                </ExporterSdkProvider>
-              </WorkbenchShellExtensionsProvider>
+              <BrandProvider brand={physics ? AI_PHYSICS_BRAND : undefined}>
+                {(!physics || account) && (
+                  <>
+                    <ModelSettingsInit />
+                    <AgentRegistryInit />
+                  </>
+                )}
+                {physics ? (
+                  <PhysicsAccountProvider username={account?.username}>
+                    {content}
+                  </PhysicsAccountProvider>
+                ) : (
+                  <WorkbenchShellExtensionsProvider>{content}</WorkbenchShellExtensionsProvider>
+                )}
+              </BrandProvider>
               <Toaster position="top-center" />
               {/* After the Toaster: this one raises a toast on mount when
                 persistence is already broken, and a toast raised before its
                 host exists has nowhere to go. */}
-              <StorageHealthNotice />
+              {(!physics || account) && <StorageHealthNotice />}
             </I18nProvider>
           </ThemeProvider>
         </AdaptiveProvider>

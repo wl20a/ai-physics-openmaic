@@ -59,11 +59,14 @@ export async function createVerifiedIncline(input: InclineInput, signal?: AbortS
         maxBuffer: 16000,
         signal,
         windowsHide: true,
-        env: Object.fromEntries(
-          Object.entries(process.env).filter(([key]) =>
-            ['PATH', 'SYSTEMROOT', 'WINDIR', 'TEMP', 'TMP', 'LANG'].includes(key.toUpperCase()),
+        env: {
+          ...Object.fromEntries(
+            Object.entries(process.env).filter(([key]) =>
+              ['PATH', 'SYSTEMROOT', 'WINDIR', 'TEMP', 'TMP', 'LANG'].includes(key.toUpperCase()),
+            ),
           ),
-        ),
+          NODE_ENV: process.env.NODE_ENV,
+        },
       },
       (error, output) => {
         if (error) {

@@ -58,7 +58,14 @@ export const READ_COURSE_SCHEMA = Type.Object({
   ),
 });
 
-const PATCH_OP_NAMES = ['set', 'remove', 'add_element', 'delete_element', 'str_replace'] as const;
+const PATCH_OP_NAMES = [
+  'set',
+  'remove',
+  'add_element',
+  'delete_element',
+  'str_replace',
+  'set_physics_curves',
+] as const;
 type PatchOpName = (typeof PATCH_OP_NAMES)[number];
 
 const PATCH_OP_SCHEMA = Type.Object({
@@ -70,6 +77,7 @@ const PATCH_OP_SCHEMA = Type.Object({
         Type.Literal('add_element'),
         Type.Literal('delete_element'),
         Type.Literal('str_replace'),
+        Type.Literal('set_physics_curves'),
       ],
       { description: 'Operation; inferred from the other fields when omitted and unambiguous.' },
     ),
@@ -80,7 +88,12 @@ const PATCH_OP_SCHEMA = Type.Object({
         'For set/remove/str_replace: JSON Pointer rooted at the exact scene source returned by read_stage. str_replace may omit it to search every string field of the scene for oldText.',
     }),
   ),
-  value: Type.Optional(Type.Unknown({ description: 'For set only: exact JSON value to store.' })),
+  value: Type.Optional(
+    Type.Unknown({
+      description:
+        'For set: exact JSON value. For set_physics_curves: zero to two {x, y} pairs using quantity IDs from read_stage tree; [] clears the plots.',
+    }),
+  ),
   oldText: Type.Optional(
     Type.String({
       minLength: 1,
@@ -209,6 +222,34 @@ function actionTypeCounts(actions: readonly Action[]) {
   return counts;
 }
 
+const PHYSICS_CURVE_CONFIG =
+  /<script type="application\/json" id="openmaic-physics-curve-config">([\s\S]*?)<\/script>/g;
+const QUANTITY_ID = /^[a-z][a-z0-9_]{0,31}$/;
+
+function physicsCurveConfig(html: string) {
+  const matches = Array.from(html.matchAll(PHYSICS_CURVE_CONFIG));
+  if (matches.length !== 1) return null;
+  const [tag, json] = matches[0]!;
+  try {
+    const config = JSON.parse(json!);
+    const quantities = config?.quantities;
+    if (!quantities || typeof quantities !== 'object' || Array.isArray(quantities)) return null;
+    const entries = Object.entries(quantities);
+    if (
+      entries.length < 2 ||
+      entries.length > 24 ||
+      entries.some(
+        ([id, label]) => !QUANTITY_ID.test(id) || typeof label !== 'string' || label.length > 80,
+      )
+    ) {
+      return null;
+    }
+    return { tag, quantities, curves: config.curves };
+  } catch {
+    return null;
+  }
+}
+
 function sceneTree(scene: Scene) {
   const inventory = inventoryScene(scene) as Record<string, unknown>;
   const summary: Record<string, unknown> = {
@@ -228,6 +269,8 @@ function sceneTree(scene: Scene) {
   } else if (scene.content.type === 'interactive') {
     summary.widgetType = scene.content.widgetConfig?.type ?? scene.content.widgetType ?? null;
     summary.htmlChars = typeof scene.content.html === 'string' ? scene.content.html.length : 0;
+    const config = physicsCurveConfig(scene.content.html ?? '');
+    if (config) summary.physicsCurves = { quantities: config.quantities, curves: config.curves };
   } else if (scene.content.type === 'pbl') {
     const project = scene.content.projectV2;
     summary.project = project
@@ -615,6 +658,7 @@ function slideOperation(op: ResolvedPatchOp): SlideEditOp | string {
   if (op.op === 'str_replace') {
     return 'str_replace is a generic string-field op; it is not routed through the slide canvas';
   }
+  if (op.op === 'set_physics_curves') return 'Physics curves require an interactive scene.';
   if (!op.path) return `${op.op} needs path`;
   if (!op.path.startsWith('/content/canvas/')) {
     return `slide content pointer must start /content/canvas/ (actions use /actions/...)`;
@@ -789,6 +833,49 @@ function applyPatchOp(scene: Scene, raw: RawPatchOp): PatchOpResult {
       : applied;
   }
   if (op.op === 'str_replace') return withNotes(applyStrReplaceOp(scene, op));
+  if (op.op === 'set_physics_curves') {
+    const html = scene.content.type === 'interactive' ? scene.content.html : undefined;
+    const config = html ? physicsCurveConfig(html) : null;
+    if (!config)
+      return { ok: false, error: 'This scene does not expose data for requested curves.' };
+    if (!Array.isArray(op.value) || op.value.length > 2) {
+      return { ok: false, error: 'Choose up to two curves as [{x, y}]. Use [] to clear them.' };
+    }
+    const curves: Array<{ x: string; y: string }> = [];
+    for (const pair of op.value) {
+      if (
+        !pair ||
+        typeof pair.x !== 'string' ||
+        typeof pair.y !== 'string' ||
+        pair.x === pair.y ||
+        !Object.hasOwn(config.quantities, pair.x) ||
+        !Object.hasOwn(config.quantities, pair.y)
+      ) {
+        return {
+          ok: false,
+          error:
+            'Choose two distinct axes from these quantity IDs: ' +
+            Object.keys(config.quantities).join(', '),
+        };
+      }
+      if (!curves.some(({ x, y }) => x === pair.x && y === pair.y)) {
+        curves.push({ x: pair.x, y: pair.y });
+      }
+    }
+    const json = JSON.stringify({ quantities: config.quantities, curves }).replaceAll(
+      '<',
+      '\\u003c',
+    );
+    const updatedTag =
+      '<script type="application/json" id="openmaic-physics-curve-config">' + json + '</script>';
+    const applied = applyStrReplaceOp(scene, {
+      op: 'str_replace',
+      path: '/content/html',
+      oldText: config.tag,
+      newText: updatedTag,
+    });
+    return applied.ok ? { ...applied, details: baseDetails } : applied;
+  }
   if (!op.path) return { ok: false as const, error: `${op.op} needs path` };
   if (op.op === 'set' && op.value === undefined) {
     return {
@@ -1083,7 +1170,7 @@ export function buildDslCourseTools(deps: CourseToolDeps): AgentTool<never, neve
     name: 'patch_stage',
     label: 'Patch stage',
     description:
-      'Atomically patch ONE scene at /scenes/<order|sceneId>. Read source first. set/remove use JSON Pointers rooted at that exact scene source (/content/... or /actions/...); str_replace swaps one exact occurrence of oldText inside a string field at a pointer (all occurrences with replaceAll; without path it searches every string field of the scene); add_element/delete_element preserve server-owned slide element identity. Any failed op or resulting validation error rejects the whole batch. Stage/page-list operations remain on edit_deck.',
+      'Atomically patch ONE scene at /scenes/<order|sceneId>. Read source first. set/remove use JSON Pointers rooted at that exact scene source (/content/... or /actions/...); str_replace swaps one exact occurrence of oldText inside a string field at a pointer (all occurrences with replaceAll; without path it searches every string field of the scene); add_element/delete_element preserve server-owned slide element identity. Any failed op or resulting validation error rejects the whole batch. For a user-requested simulation graph, read the scene tree and use set_physics_curves with value [{x, y}] using its physicsCurves quantity IDs (x is horizontal). Include any existing plots the user wants to keep. Unsupported quantities or parameter sweeps cannot be drawn from this interface. Do not rewrite simulation code to guess missing data. Stage/page-list operations remain on edit_deck.',
     parameters: PATCH_COURSE_SCHEMA,
     async execute(_id, params: PatchParams, signal) {
       if (!params.intent.trim()) return toolResult('intent must not be blank', {}, true);

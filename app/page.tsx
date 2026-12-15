@@ -22,7 +22,10 @@ import { WorkspaceEntry } from '@/components/workbench/WorkspaceEntry';
 import { MATERIAL_DOCUMENT_UPLOAD_LIMIT } from '@/lib/server/materials/upload-limits';
 import { ClassicHomePage } from './classic-home';
 
-export default function Page() {
+import { requirePhysicsAccount } from '@/lib/server/identity/host/physics-accounts';
+
+export default async function Page() {
+  await requirePhysicsAccount();
   if (!isWorkbenchEntryEnabled())
     return <ClassicHomePage maxDocumentBytes={MATERIAL_DOCUMENT_UPLOAD_LIMIT} />;
 
