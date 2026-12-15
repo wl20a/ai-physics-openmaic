@@ -123,17 +123,19 @@ export function WorkspaceHome({
               >
                 {t('home.slogan')}
               </p>
-              <a
-                href={OPENMAIC_GITHUB_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                data-testid="pro-workspace-hero-github"
-                className="ws-gh-pill"
-              >
-                <Github className="size-3.5" aria-hidden="true" />
-                GitHub
-                <GitHubStarCount />
-              </a>
+              {brand.showUpstreamGitHub !== false && (
+                <a
+                  href={OPENMAIC_GITHUB_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-testid="pro-workspace-hero-github"
+                  className="ws-gh-pill"
+                >
+                  <Github className="size-3.5" aria-hidden="true" />
+                  GitHub
+                  <GitHubStarCount />
+                </a>
+              )}
             </div>
           </div>
 

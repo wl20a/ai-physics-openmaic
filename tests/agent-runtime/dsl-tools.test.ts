@@ -360,6 +360,36 @@ describe('read_stage', () => {
 });
 
 describe('patch_stage', () => {
+  it('selects physics curves without rewriting the model and rejects unknown quantities', async () => {
+    const current = state();
+    const patch = tool(dslTools(current.store), 'patch_stage');
+    const target = '/scenes/scene_widget';
+    const html =
+      '<html><body><canvas></canvas><script type="application/json" id="openmaic-physics-curve-config">{"quantities":{"time":"t / s","speed":"v / m/s"},"curves":[]}</script></body></html>';
+    const request = { target, intent: 'Change selected curves' };
+    const setup = await patch.execute('setup', {
+      ...request,
+      ops: [{ op: 'set', path: '/content/html', value: html }],
+    });
+    expect(setup).not.toHaveProperty('isError');
+
+    const rejected = await patch.execute('unsupported', {
+      ...request,
+      ops: [{ op: 'set_physics_curves', value: [{ x: 'time', y: 'force' }] }],
+    });
+    expect(rejected).toHaveProperty('isError', true);
+    expect(current.get().scenes[2]?.content).toMatchObject({ html });
+
+    const selected = await patch.execute('select', {
+      ...request,
+      ops: [{ op: 'set_physics_curves', value: [{ x: 'time', y: 'speed' }] }],
+    });
+    expect(selected).not.toHaveProperty('isError');
+    expect(current.get().scenes[2]?.content).toMatchObject({
+      html: html.replace('"curves":[]', '"curves":[{"x":"time","y":"speed"}]'),
+    });
+  });
+
   it('checks candidate HTML and action edits, keeping a timed-out check advisory', async () => {
     const current = state();
     const original = current.get().scenes.find(({ id }) => id === 'scene_widget');

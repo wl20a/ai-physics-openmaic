@@ -2618,7 +2618,7 @@
     "expandNavInto": "展开导航 · {{section}}",
     "collapseChat": "收起对话",
     "expandChat": "对话",
-    "talkAboutCourse": "和 AI 一起改",
+    "talkAboutCourse": "修改对话",
     "talkAboutCourseHint": "开一个新对话，和 AI 一起修改这节课",
     "collapseClassroom": "收起课堂",
     "expandClassroom": "课堂",
@@ -2670,7 +2670,7 @@
       "physicsProblemAttach": "上传题目",
       "physicsProblemPlaceholder": "上传物理题截图或 PDF，也可以补充你想观察的过程或曲线",
       "physicsProblemGenerate": "生成交互实验",
-      "physicsProblemRequest": "请读取我上传的物理题，按题设用 OpenMAIC 创建一节课堂，直接生成一个可调参的交互仿真场景（generate_scene 的 type=interactive，widgetType=simulation，order=1）作为课堂第一页，并用可计算的数据绘制一到两张最贴合题问的默认曲线。动画、读数与曲线应共享模型；题图或关键条件无法确认时先询问，演示设定须明确标注。请直接生成可打开的课堂场景。",
+      "physicsProblemRequest": "请读取我上传的物理题，按题设用 OpenMAIC 创建一节课堂，直接生成一个可调参的交互仿真场景（generate_scene 的 type=interactive，widgetType=simulation，order=1）作为课堂第一页。为后续按需绘图提供仿真模型已有的物理量和空白图表区，初始不出图。动画、读数与按需曲线应共享模型；题图或关键条件无法确认时先询问，演示设定须明确标注。请直接生成可打开的课堂场景。",
       "launchPlaceholder": "描述你想创造的学习体验",
       "launchSend": "开始构建"
     },

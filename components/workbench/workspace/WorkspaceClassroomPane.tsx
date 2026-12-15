@@ -64,7 +64,8 @@ export const WorkspaceClassroomPane = memo(function WorkspaceClassroomPane({
   hidden,
   onCollapse,
   onMobileExit,
-  onTalkAboutCourse,
+  chatOpen,
+  onToggleClassroomChat,
 }: {
   /**
    * The tab strip's state and callbacks. The pane owns no tab state: the
@@ -116,14 +117,24 @@ export const WorkspaceClassroomPane = memo(function WorkspaceClassroomPane({
    */
   readonly onCollapse?: () => void;
   readonly onMobileExit?: () => void;
-  /**
-   * The course was browsed, so no conversation is beside it: the header offers
-   * one about it ("Edit with AI"). Absent otherwise.
-   */
-  readonly onTalkAboutCourse?: () => void;
+  readonly chatOpen?: boolean;
+  readonly onToggleClassroomChat?: () => void;
 }) {
   const courseId = browser.activeCourseId;
   const { t } = useI18n();
+  const classroomChatButton = onToggleClassroomChat ? (
+    <button
+      type="button"
+      data-testid="workspace-talk-about-course"
+      aria-expanded={chatOpen ?? false}
+      title={t('workspace.talkAboutCourse')}
+      onClick={onToggleClassroomChat}
+      className="ws-head-chat"
+    >
+      <MessagesSquare className="size-4" aria-hidden="true" />
+      <span>{t('workspace.talkAboutCourse')}</span>
+    </button>
+  ) : null;
   const mobile = useMobileLayout();
   const scenes = useStageStore((s) => s.scenes);
   const currentSceneId = useStageStore((s) => s.currentSceneId);
@@ -317,18 +328,7 @@ export const WorkspaceClassroomPane = memo(function WorkspaceClassroomPane({
             className="flex shrink-0 items-center gap-0.5 empty:hidden"
           />
           {editGuideButton}
-          {onTalkAboutCourse ? (
-            <button
-              type="button"
-              data-testid="workspace-talk-about-course"
-              onClick={onTalkAboutCourse}
-              title={t('workspace.talkAboutCourseHint')}
-              className="ws-head-chat"
-            >
-              <MessagesSquare className="size-4" aria-hidden="true" />
-              <span>{t('workspace.talkAboutCourse')}</span>
-            </button>
-          ) : null}
+          {classroomChatButton}
           {/* Export, as in the full-screen header: the download menu must not
               hide behind full screen. Only once the tab's course is the loaded
               one, since it exports the loaded stage. */}
@@ -356,6 +356,7 @@ export const WorkspaceClassroomPane = memo(function WorkspaceClassroomPane({
           actions={
             <>
               {readOnly && readOnlyKnown ? <ReadOnlyBadge /> : null}
+              {classroomChatButton}
               {/* Export, as in the split header. */}
               <HeaderControls variant="compact" showGlobalControls={false} showCourseActions />
               {/* The editor portals its undo/redo here while editing; empty, it

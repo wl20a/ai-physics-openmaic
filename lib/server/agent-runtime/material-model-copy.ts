@@ -23,7 +23,10 @@ import {
 type PageCopy = (typeof enUS)['workspace']['knowledgeBase'];
 
 /** One loader per supported locale: only a whitelisted code ever names a file. */
-const LOADERS: Record<Locale, () => Promise<{ default: typeof enUS }>> = {
+const LOADERS: Record<
+  Locale,
+  () => Promise<{ default: { workspace: { knowledgeBase: PageCopy } } }>
+> = {
   'zh-CN': () => import('@/lib/i18n/locales/zh-CN.json'),
   'zh-TW': () => import('@/lib/i18n/locales/zh-TW.json'),
   'en-US': () => import('@/lib/i18n/locales/en-US.json'),

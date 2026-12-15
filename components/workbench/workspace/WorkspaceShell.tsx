@@ -62,6 +62,7 @@ import {
 } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
+import { ArrowLeft } from 'lucide-react';
 // The workspace's visual layer. Imported HERE rather than from `globals.css`
 // so it lands in this route's CSS chunk only — `/` must not receive it.
 import '../workspace-shell.css';
@@ -406,6 +407,7 @@ function WorkspaceShellController({ initialPanes }: { readonly initialPanes: Wor
   const narrow = useMediaQuery(WORKSPACE_NARROW_QUERY);
   // Which of the two content panes has the column, on a window too narrow for
   // both. Not persisted: it is a consequence of the window, not a preference.
+  const [focusNewComposer, setFocusNewComposer] = useState(false);
   const [narrowFocus, setNarrowFocus] = useState<'chat' | 'classroom'>('classroom');
 
   const playbackOn = useWorkbenchStore((s) => s.playbackOn);
@@ -464,12 +466,7 @@ function WorkspaceShellController({ initialPanes }: { readonly initialPanes: Wor
   const exclusive = narrow && render.chat && render.classroom;
   const chatOpen = exclusive ? narrowFocus === 'chat' : render.chat;
   const classroomOpen = exclusive ? narrowFocus === 'classroom' : render.classroom;
-  // A browsed course has no conversation to fold, but the column's way back is
-  // offered all the same: it opens an empty conversation about this course.
-  const chatTab =
-    render.chatTab ||
-    (exclusive && narrowFocus !== 'chat') ||
-    (browsingCourse && render.classroom && !playbackOn);
+  const chatTab = !classroomOpen && (render.chatTab || (exclusive && narrowFocus !== 'chat'));
   const classroomTab = render.classroomTab || (exclusive && narrowFocus !== 'classroom');
   /**
    * Who may fold, and what the seam is for.
@@ -482,6 +479,10 @@ function WorkspaceShellController({ initialPanes }: { readonly initialPanes: Wor
    * pane has no width to drag.
    */
   const bothPanesOnScreen = chatOpen && classroomOpen;
+  const closeClassroomChat = () => {
+    collapse.collapseChat();
+    setNarrowFocus('classroom');
+  };
 
   const focusClassroom = () => {
     setNarrowFocus('classroom');
@@ -1040,17 +1041,10 @@ function WorkspaceShellController({ initialPanes }: { readonly initialPanes: Wor
     [closeCourse, courses],
   );
 
-  /**
-   * Back to the bare workspace: both panes dropped, the composer refocused.
-   *
-   * The LOGO, and only the logo. It used to be the rail's "new chat" button as
-   * well, which made starting a conversation close whatever classroom was open —
-   * the two columns are independent, and a new chat is not a reason to put the
-   * course away. That is `startNewConversation` below.
-   */
-  /** The tour's example prompt on its way to the home composer, taken once. */
+  /** Back to the bare workspace, with a fresh composer. */
   const promptSeeds = usePromptSeed();
   const goHome = () => {
+    setFocusNewComposer(false);
     promptSeeds.clear();
     if (panes.sessionId || panes.courseId || panes.view) {
       navigation.push({ sessionId: null, courseId: null });
@@ -1109,19 +1103,17 @@ function WorkspaceShellController({ initialPanes }: { readonly initialPanes: Wor
   };
   const sendTourExample = (prompt: string) => promptSeeds.send(prompt);
 
-  /**
-   * A new conversation in the middle column. THE CLASSROOM PANE IS LEFT ALONE.
-   *
-   * Only `?session=` is dropped — `?course=` and this chat's tab set stay, so the
-   * classroom keeps its `ClassroomSurface` mounted at the page it was on. That is
-   * not cosmetic: remounting it would run the whole classroom load again and clear
-   * the media store and the whiteboard history for a course that never changed.
-   *
-   * Nothing is created here. `newConversationRequested` sends the middle column to
-   * its empty-composer state (lazy creation) and the session is minted by the
-   * first message. With no classroom open this is the home surface, which is where
-   * the empty composer already lives.
-   */
+  const startFocusedConversation = () => {
+    draftVisit.current += 1;
+    goHome();
+    setFocusNewComposer(true);
+  };
+  const composerOnly = focusNewComposer && render.home;
+  useEffect(() => {
+    if (!render.home) setFocusNewComposer(false);
+  }, [render.home]);
+
+  /** Start a draft beside the classroom, if there is one. */
   const startNewConversation = () => {
     draftVisit.current += 1;
     setNewConversationRequested(true);
@@ -1170,12 +1162,6 @@ function WorkspaceShellController({ initialPanes }: { readonly initialPanes: Wor
     startNewConversation();
     setDraftNamesCourse(true);
   };
-  // Stable for the memoised classroom pane; always runs the latest render's.
-  const talkAboutCourseRef = useRef(talkAboutCourse);
-  useLayoutEffect(() => {
-    talkAboutCourseRef.current = talkAboutCourse;
-  });
-  const [talkAboutCourseStable] = useState(() => () => talkAboutCourseRef.current());
   // Same for the phone classroom's exit: `goHome` is rebuilt every render, and a
   // fresh identity would rerender the memoised pane and its panel context.
   const goHomeRef = useRef(goHome);
@@ -1197,9 +1183,9 @@ function WorkspaceShellController({ initialPanes }: { readonly initialPanes: Wor
   const [startChatOutOfBlockedStable] = useState(() => () => startChatOutOfBlockedRef.current());
 
   // ⌘J / Ctrl+J: a new chat from anywhere, exactly as the rail's button.
-  const startNewConversationRef = useRef(startNewConversation);
+  const startNewConversationRef = useRef(startFocusedConversation);
   useEffect(() => {
-    startNewConversationRef.current = startNewConversation;
+    startNewConversationRef.current = startFocusedConversation;
   });
   useEffect(() => {
     const mac = isMacPlatform();
@@ -1310,6 +1296,32 @@ function WorkspaceShellController({ initialPanes }: { readonly initialPanes: Wor
   const requestLive = ['running', 'queued', 'connecting'].includes(attachedSessionStatus);
   const pagedCourses = thisRequestCourse.kind === 'new' ? thisRequestCourse.ready : [];
   const workingCourseId = thisRequestCourse.kind === 'course' ? thisRequestCourse.courseId : null;
+  const toggleClassroomChat = () => {
+    if (!panes.courseId) return;
+    if (chatOpen) {
+      closeClassroomChat();
+      return;
+    }
+    if (playbackOn) setPlaybackOn(false);
+    if (
+      draftCourseId === panes.courseId ||
+      (panes.sessionId &&
+        (workingCourseId === panes.courseId ||
+          pagedCourses.includes(panes.courseId) ||
+          sessionStageId === panes.courseId))
+    ) {
+      collapse.expandChat();
+      setNarrowFocus('chat');
+      return;
+    }
+    const previous = sessions.find((session) => session.stageId === panes.courseId);
+    if (previous) {
+      openSession(previous.id);
+      return;
+    }
+    talkAboutCourse();
+  };
+
   // Closed by the user — now, or in the tab memory a session-only refresh
   // (which restores no tabs) leaves behind. The reader is SSR-safe.
   const rememberedTabs = pagedCourses.length > 0 || workingCourseId ? readCourseTabsMemory() : null;
@@ -2018,7 +2030,11 @@ function WorkspaceShellController({ initialPanes }: { readonly initialPanes: Wor
       data-ws-pane-steady={paneSteady || undefined}
       // A column, so the phone's bar (`md:hidden`) sits over the panes; the panes
       // keep their own row underneath, exactly as before on wider screens.
-      className="ws-root flex h-[100dvh] w-full flex-col overflow-hidden"
+      className="ws-root relative flex h-[100dvh] w-full flex-col overflow-hidden"
+      onKeyDown={(event) => {
+        if (composerOnly && event.key === 'Escape' && !event.defaultPrevented)
+          setFocusNewComposer(false);
+      }}
       // The default only — the persisted width is applied to this same
       // variable in a layout effect, so server and client markup agree.
       style={
@@ -2031,13 +2047,25 @@ function WorkspaceShellController({ initialPanes }: { readonly initialPanes: Wor
         } as CSSProperties
       }
     >
-      {classroomOpen && playbackOn ? null : (
+      {composerOnly && (
+        <button
+          type="button"
+          aria-label={t('common.back')}
+          title={t('common.back')}
+          data-testid="workspace-exit-focused-composer"
+          onClick={() => setFocusNewComposer(false)}
+          className="ws-head-icon absolute left-4 top-4 z-20"
+        >
+          <ArrowLeft className="size-5" aria-hidden="true" />
+        </button>
+      )}
+      {composerOnly || (classroomOpen && playbackOn) ? null : (
         <>
           <WorkspaceMobileBar
             isHome={render.home}
             onOpenMenu={() => setMobileNavOpen(true)}
             onGoHome={goHome}
-            onNewSession={startNewConversation}
+            onNewSession={startFocusedConversation}
           />
           <WorkspaceMobileDrawer open={mobileNavOpen} onOpenChange={setMobileNavOpen}>
             <WorkspaceRail
@@ -2061,7 +2089,7 @@ function WorkspaceShellController({ initialPanes }: { readonly initialPanes: Wor
               }}
               onNewSession={() => {
                 setMobileNavOpen(false);
-                startNewConversation();
+                startFocusedConversation();
               }}
               onGoHome={() => {
                 setMobileNavOpen(false);
@@ -2108,7 +2136,7 @@ function WorkspaceShellController({ initialPanes }: { readonly initialPanes: Wor
             onOpenSession={openSession}
             onOpenCourse={browseCourse}
             onOpenMaterial={openMaterial}
-            onNewSession={startNewConversation}
+            onNewSession={startFocusedConversation}
             onOpenView={openView}
             onOpenSettings={() => setSettingsOpen(true)}
             coursesView={WORKSPACE_COURSES_VIEW}
@@ -2116,7 +2144,7 @@ function WorkspaceShellController({ initialPanes }: { readonly initialPanes: Wor
           />
         ) : null}
 
-        {classroomOpen && playbackOn ? null : (
+        {composerOnly || (classroomOpen && playbackOn) ? null : (
           <WorkspaceRail
             sessions={visibleSessions}
             sessionState={sessionState}
@@ -2128,7 +2156,7 @@ function WorkspaceShellController({ initialPanes }: { readonly initialPanes: Wor
             onToggleCollapsed={toggleRail}
             fadeIn={!railUnfoldedByDrag}
             onOpenSession={openSession}
-            onNewSession={startNewConversation}
+            onNewSession={startFocusedConversation}
             onGoHome={goHome}
             onSessionDeleted={handleSessionDeleted}
             onRenameSession={renameSession}
@@ -2208,7 +2236,11 @@ function WorkspaceShellController({ initialPanes }: { readonly initialPanes: Wor
             // Folding is offered only while the classroom is there to take the
             // column: see `resolveWorkspaceRender`, which refuses to fold the last
             // visible pane anyway.
-            onCollapse={bothPanesOnScreen ? collapse.collapseChat : undefined}
+            onCollapse={
+              chatOpen && panes.courseId && !collapse.value.classroom
+                ? closeClassroomChat
+                : undefined
+            }
             resizeHandle={
               bothPanesOnScreen || previewPaneOpen ? (
                 <ResizeHandle
@@ -2259,9 +2291,8 @@ function WorkspaceShellController({ initialPanes }: { readonly initialPanes: Wor
             // panes are on screen (the last visible pane cannot fold — see
             // `resolveWorkspaceRender`). Its button lives in the pane's own header.
             onCollapse={bothPanesOnScreen ? collapse.collapseClassroom : undefined}
-            onTalkAboutCourse={
-              browsingCourse && !readOnlyCourse ? talkAboutCourseStable : undefined
-            }
+            chatOpen={chatOpen}
+            onToggleClassroomChat={!readOnlyCourse ? toggleClassroomChat : undefined}
           />
         ) : null}
 
